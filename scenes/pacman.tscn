@@ -1,0 +1,93 @@
+[gd_scene format=3 uid="uid://dsx0oo6q2pua"]
+
+[ext_resource type="Texture2D" uid="uid://db4b8wwsr6aaa" path="res://assets/PacMan.png" id="1_kcrxf"]
+[ext_resource type="Script" uid="uid://sl1kl0i606ge" path="res://scripts/pacman.gd" id="1_kjyp3"]
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_kjyp3"]
+atlas = ExtResource("1_kcrxf")
+region = Rect2(0, 0, 16, 16)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_utpjb"]
+atlas = ExtResource("1_kcrxf")
+region = Rect2(16, 0, 16, 16)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_ccr3a"]
+atlas = ExtResource("1_kcrxf")
+region = Rect2(32, 0, 16, 16)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_ceynl"]
+atlas = ExtResource("1_kcrxf")
+region = Rect2(48, 0, 16, 16)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_47rue"]
+atlas = ExtResource("1_kcrxf")
+region = Rect2(64, 0, 16, 16)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_rx8a7"]
+atlas = ExtResource("1_kcrxf")
+region = Rect2(80, 0, 16, 16)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_noplq"]
+atlas = ExtResource("1_kcrxf")
+region = Rect2(96, 0, 16, 16)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_0qx7c"]
+atlas = ExtResource("1_kcrxf")
+region = Rect2(112, 0, 16, 16)
+
+[sub_resource type="SpriteFrames" id="SpriteFrames_bgnd2"]
+animations = [{
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_kjyp3")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_utpjb")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_ccr3a")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_ceynl")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_47rue")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_rx8a7")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_noplq")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_0qx7c")
+}],
+"loop": 1,
+"name": &"default",
+"speed": 5.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_kjyp3")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_utpjb")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_ccr3a")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_ceynl")
+}],
+"loop": 1,
+"name": &"idle",
+"speed": 5.0
+}]
+
+[node name="Pacman" type="Node2D" unique_id=1093131155]
+script = ExtResource("1_kjyp3")
+
+[node name="AnimatedSprite2D" type="AnimatedSprite2D" parent="." unique_id=745034162]
+sprite_frames = SubResource("SpriteFrames_bgnd2")
+animation = &"idle"
+frame_progress = 0.4261471
