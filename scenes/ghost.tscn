@@ -1,0 +1,12 @@
+[gd_scene format=3 uid="uid://8jkfj3xtud1t"]
+
+[ext_resource type="Script" uid="uid://0lpq08j1igjx" path="res://scripts/ghost.gd" id="1_t76o2"]
+
+[sub_resource type="SpriteFrames" id="SpriteFrames_k5nrt"]
+
+[node name="Ghost" type="Node2D" unique_id=1824869234 node_paths=PackedStringArray("anim")]
+script = ExtResource("1_t76o2")
+anim = NodePath("AnimatedSprite2D")
+
+[node name="AnimatedSprite2D" type="AnimatedSprite2D" parent="." unique_id=1080069815]
+sprite_frames = SubResource("SpriteFrames_k5nrt")
