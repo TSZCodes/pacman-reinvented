@@ -1,0 +1,173 @@
+\documentclass[conference]{IEEEtran}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[scaled=0.9]{inconsolata}
+\usepackage{amsmath,amssymb}
+\usepackage{cite}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+
+\renewcommand\IEEEkeywordsname{Keywords}
+\newcommand{\code}[1]{\texttt{#1}}
+\urlstyle{same}
+
+\setlist[itemize]{leftmargin=*, itemsep=2pt, topsep=3pt, parsep=0pt}
+\setlist[enumerate]{leftmargin=*, itemsep=2pt, topsep=3pt, parsep=0pt}
+
+\title{Chasing Probabilities: Markov Chain-Based Ghost Pathing in Pac-Man}
+
+\author{%
+  \IEEEauthorblockN{Rifqi Irfan Indrawan -- 13525061}
+  \IEEEauthorblockA{%
+    \textit{Program Studi Teknik Informatika}\\
+    \textit{Sekolah Teknik Elektro dan Informatika}\\
+    \textit{Institut Teknologi Bandung, Jl.\ Ganesha 10, Bandung 40132, Indonesia}\\
+    \href{mailto:13525061@mahasiswa.itb.ac.id}{\textsuperscript{1}13525061@mahasiswa.itb.ac.id},
+    \href{mailto:rifqiirfanindrawan@gmail.com}{\textsuperscript{2}rifqiirfanindrawan@gmail.com}%
+  }%
+}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+The abstract is to be in fully-justified italicized text, at the top of the left-hand column as it is here, below the author information. The abstract is to be in 9-point, single-spaced type, and may be up to 8~cm long. Define all symbols used in the abstract. Do not cite references in the abstract. Do not delete the blank line immediately above the abstract; it sets the footnote at the bottom of this column. Leave two blank lines after the index terms, then begin the main text. All manuscripts must be in English.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Linear Algebra, Markov Chains, Pac-Man, \mbox{Pathfinding}
+\end{IEEEkeywords}
+
+\section{Introduction}
+\begin{itemize}
+  \item \textbf{Background \& Context:} Introduce Pac-Man as an established testbed for discrete-space pathfinding and game AI research~\cite{rohlfshagen2018}.
+  \item \textbf{Limitations of Classic Ghost AI:} Briefly describe how the original 1980 arcade game relies on deterministic, greedy 2D Euclidean ($L_2$) distance calculations, leading to predictable patterns and wall-induced local minima.
+  \item \textbf{Linear Algebra \& Stochastic Motivation:} Frame the shift from reactive chasing (targeting Pac-Man's current tile) to predictive interception (modeling Pac-Man's probable future positions via Markov chains).
+  \item \textbf{Research Objective:} State the paper's goal---modeling a Pac-Man maze as a sparse graph and stochastic transition matrix in Godot~4 to compare three ghost behaviors: Classic Greedy Euclidean, $k$-step Markov Lookahead, and Steady-State Markov Patrolling.
+\end{itemize}
+
+\section{Theory}
+
+\subsection{Euclidean Vector Space \& Greedy Pathfinding}
+\begin{itemize}
+  \item Define tile coordinates in $\mathbb{R}^2$ and the Euclidean ($L_2$) norm/distance metric $\|\mathbf{p} - \mathbf{g}\|_2$~\cite{anton2013}.
+  \item Explain the classic ghost movement heuristic (selecting the valid non-reversing neighbor with minimum $L_2$ distance) and why it fails around concave walls (local minima)~\cite{millington2019,rohlfshagen2018}.
+\end{itemize}
+
+\subsection{Graph Representation \& Breadth-First Search (BFS)}
+\begin{itemize}
+  \item Formulate the playable maze as an unweighted, undirected sparse graph $G = (V, E)$, where $V$ is the set of walkable corridor states and $E$ captures cardinal adjacency plus wrap-around portal connections~\cite{anton2013,cormen2022}.
+  \item Introduce BFS as an $O(|V| + |E|)$ shortest-path solver to replace greedy $L_2$ routing when navigating obstacles~\cite{cormen2022}.
+\end{itemize}
+
+\subsection{Discrete-Time Markov Chains \& Transition Matrices}
+\begin{itemize}
+  \item Define the Markov property (memoryless state transitions) and the probability state vector $\mathbf{v}_k \in \mathbb{R}^{|V|}$~\cite{anton2013,norris1997}.
+  \item Define the column-stochastic transition matrix $P$ (columns sum to $1$), including uniform neighbor branching probabilities and a self-loop \code{stay\_prob} parameter ($\alpha$) to ensure aperiodicity~\cite{anton2013,norris1997}.
+  \item Present the $k$-step prediction equation: $\mathbf{v}_k = P^k \mathbf{v}_0$~\cite{anton2013}.
+\end{itemize}
+
+\subsection{Steady-State Vectors \& Power Iteration}
+\begin{itemize}
+  \item Connect long-term state convergence to the eigenvalue problem $P\mathbf{v}^* = \mathbf{v}^*$ for the dominant eigenvalue $\lambda_1 = 1$~\cite{anton2013,norris1997}.
+  \item Outline the Power Method for iteratively computing $\mathbf{v}^* = \lim_{k \to \infty} P^k \mathbf{v}_0$ without explicit matrix inversion or eigendecomposition~\cite{anton2013}.
+  \item Note that on an undirected graph, steady-state probability is proportional to vertex degree (degree centrality), explaining why mass concentrates at high-traffic intersections~\cite{norris1997}.
+\end{itemize}
+
+\section{Methodology and Implementation}
+
+\subsection{Simulation Architecture (Godot 4)}
+\begin{itemize}
+  \item Outline the modular scene hierarchy (\code{Main}, \code{Maze}, \code{HeatmapOverlay}, \code{PacMan}, and \code{Ghost} instances) and event-driven updates via Godot signals (\code{tile\_entered}).
+  \item Detail the maze-to-graph pipeline: mapping an $8 \times 8$ pixel \code{TileMapLayer} into $2 \times 2$ logical walkable corridor states via a bounding-box-clamped flood-fill from \code{start\_anchor} (excluding hollow wall interiors and the sealed ghost house).
+  \item Explain how the left and right side tunnels are connected as an explicit graph edge ($\code{portal\_left} \leftrightarrow \code{portal\_right}$) so both entity warping and Markov probability mass flow seamlessly across the boundary.
+\end{itemize}
+
+\subsection{Sparse Matrix Computation \& Heatmap Visualization}
+\begin{itemize}
+  \item Justify using an adjacency dictionary (\code{neighbors}) instead of a dense $|V| \times |V|$ array to reduce each Markov step from $O(|V|^2)$ to $O(|V| + |E|)$.
+  \item Explain how \code{predict\_k\_steps()} runs dynamically on each Pac-Man tile transition while \code{compute\_steady\_state()} is precomputed via power iteration at startup.
+  \item Describe the \code{HeatmapOverlay} normalization ($p_i / \max(\mathbf{v}_k)$) and color gradient used to visualize probability diffusion in real time (place simulation screenshots here).
+\end{itemize}
+
+\subsection{Ghost AI Modes \& Movement Constraints}
+\begin{itemize}
+  \item Detail the three implemented ghost controllers:
+  \begin{itemize}
+    \item \code{CLASSIC\_EUCLIDEAN}: Greedy $L_2$ step toward Pac-Man's current tile.
+    \item \code{MARKOV\_K\_STEP}: BFS shortest path toward $\arg\max_i (\mathbf{v}_k)_i$.
+    \item \code{MARKOV\_STEADY\_STATE}: BFS routing to the static maximum-probability hub (camper baseline) vs.\ weighted probabilistic sampling across $\mathbf{v}^*$ (hub patrolling).
+  \end{itemize}
+  \item Briefly note practical simulation mechanics: L-shaped two-stage exit alignment out of the ghost box and tile-reservation checks (\code{current\_tile} / \code{next\_tile}) to prevent inter-ghost collisions.
+\end{itemize}
+
+\subsection{Experimental Observations \& Comparison}
+\begin{itemize}
+  \item Compare qualitative behaviors observed in testing (e.g., Classic Euclidean getting stuck circling above the ghost box, $k$-step cutting off intersections and anticipating portal warps, Steady-State camping high-degree chokepoints).
+  \item Discuss parameter sensitivity: effect of lookahead horizon $k$ (too small mimics reactive chasing; too large collapses toward $\mathbf{v}^*$) and \code{stay\_prob}.
+  \item Include a summary comparison table of the three AI models (target selection logic, wall awareness, computational complexity, and observed strengths/weaknesses).
+\end{itemize}
+
+\section{Conclusion}
+\begin{itemize}
+  \item \textbf{Summary of Findings:} Recap how finite-horizon $k$-step Markov prediction paired with BFS outperforms both naive greedy $L_2$ chasing (which traps on walls) and infinite-horizon steady-state targeting (which loses track of the player's location).
+  \item \textbf{Theoretical Takeaway:} Highlight how core linear algebra tools---sparse stochastic matrices, matrix-vector powers, and dominant eigenvectors---directly govern real-time agent behavior.
+  \item \textbf{Limitations:} Mention simplifying assumptions in the current model (e.g., uniform random walk ignores Pac-Man's heading momentum and pellet-seeking intent; ghosts target independently without cooperative flanking).
+  \item \textbf{Future Work:} Suggest extensions such as direction-biased transition matrices (higher weight along Pac-Man's current velocity vector), absorbing Markov chains to compute expected time-to-capture, or multi-ghost target partitioning.
+\end{itemize}
+
+\section*{GitHub Page}
+\begin{center}
+\url{https://github.com/TSZCodes/pacman-reinvented}
+\end{center}
+
+\section{Acknowledgment}
+I would like to formally thank those who helped me finish this paper. A special thanks to:
+\begin{enumerate}
+  \item Allah SWT and Prophet Muhammad PBUH.
+  \item Both of the writer's parents.
+  \item Lecturer of IF2123 Linear Algebra and Geometry, Rinaldi Munir.
+  \item SSKN.
+  \item PIXEL (HMIF'25).
+\end{enumerate}
+
+\begin{thebibliography}{5}
+
+\bibitem{anton2013}
+H.~Anton and C.~Rorres, \emph{Elementary Linear Algebra: Applications Version}, 11th~ed.\hskip 1em plus 0.5em minus 0.4em\relax Hoboken, NJ: John Wiley \& Sons, 2013, ch.~3, ch.~5, and ch.~9--10.
+
+\bibitem{norris1997}
+J.~R.~Norris, \emph{Markov Chains}.\hskip 1em plus 0.5em minus 0.4em\relax Cambridge, U.K.: Cambridge Univ.\ Press, 1997, ch.~1.
+
+\bibitem{cormen2022}
+T.~H.~Cormen, C.~E.~Leiserson, R.~L.~Rivest, and C.~Stein, \emph{Introduction to Algorithms}, 4th~ed.\hskip 1em plus 0.5em minus 0.4em\relax Cambridge, MA: MIT Press, 2022, ch.~20.
+
+\bibitem{millington2019}
+I.~Millington, \emph{AI for Games}, 3rd~ed.\hskip 1em plus 0.5em minus 0.4em\relax Boca Raton, FL: CRC Press, 2019.
+
+\bibitem{rohlfshagen2018}
+P.~Rohlfshagen, J.~Liu, D.~Perez-Liebana, and S.~M.~Lucas, ``Pac-Man conquers academia: Two decades of research using a classic arcade game,'' \emph{IEEE Trans.\ Games}, vol.~10, no.~3, pp.~233--256, Sept.~2018.
+
+\end{thebibliography}
+
+\section*{Pernyataan}
+Dengan ini saya menyatakan bahwa makalah yang saya tulis ini adalah tulisan saya sendiri, bukan saduran, atau terjemahan dari makalah orang lain, dan bukan plagiasi.
+
+\vspace{1em}
+\begin{center}
+Bandung, 20 Desember 2026\\[0.75em]
+\IfFileExists{media/image1.png}{%
+  \includegraphics[width=1.91in,height=1.07in,keepaspectratio]{media/image1.png}%
+}{%
+  \textcolor{gray}{\fbox{\parbox[c][1.07in][c]{1.91in}{\centering\footnotesize\textit{Signature placeholder}\\\code{media/image1.png}}}}%
+}\\[0.5em]
+Rifqi Irfan Indrawan 13525061
+\end{center}
+
+\end{document}
