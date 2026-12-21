@@ -6,15 +6,50 @@
 \usepackage{amsmath,amssymb}
 \usepackage{cite}
 \usepackage{graphicx}
+\usepackage[caption=false,font=footnotesize]{subfig}
 \usepackage{booktabs}
+\usepackage{array}
+\usepackage{tabularx}
 \usepackage{enumitem}
 \usepackage{microtype}
 \usepackage{xcolor}
+\usepackage{listings}
 \usepackage[hidelinks]{hyperref}
 
 \renewcommand\IEEEkeywordsname{Keywords}
-\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\code}[1]{\textup{\texttt{#1}}}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
 \urlstyle{same}
+
+\lstdefinelanguage{GDScript}{
+  morekeywords={func,var,const,for,in,if,elif,else,continue,return,match,not,and,or,void,float,int,Dictionary,Array,Vector2i,Ghost},
+  sensitive=true,
+  morecomment=[l]{\#},
+  morestring=[b]"
+}
+
+\lstset{
+  language=GDScript,
+  basicstyle=\scriptsize\ttfamily,
+  keywordstyle=\bfseries\color{blue!65!black},
+  commentstyle=\itshape\color{gray!70!black},
+  stringstyle=\color{teal!60!black},
+  numbers=left,
+  numberstyle=\tiny\color{gray},
+  numbersep=5pt,
+  xleftmargin=1.4em,
+  frame=tb,
+  framerule=0.4pt,
+  rulecolor=\color{black!40},
+  backgroundcolor=\color{gray!4},
+  tabsize=2,
+  showstringspaces=false,
+  breaklines=true,
+  captionpos=b,
+  abovecaptionskip=5pt,
+  aboveskip=6pt,
+  belowskip=4pt
+}
 
 \setlist[itemize]{leftmargin=*, itemsep=2pt, topsep=3pt, parsep=0pt}
 \setlist[enumerate]{leftmargin=*, itemsep=2pt, topsep=3pt, parsep=0pt}
@@ -37,7 +72,7 @@
 \maketitle
 
 \begin{abstract}
-The abstract is to be in fully-justified italicized text, at the top of the left-hand column as it is here, below the author information. The abstract is to be in 9-point, single-spaced type, and may be up to 8~cm long. Define all symbols used in the abstract. Do not cite references in the abstract. Do not delete the blank line immediately above the abstract; it sets the footnote at the bottom of this column. Leave two blank lines after the index terms, then begin the main text. All manuscripts must be in English.
+In the original 1980 arcade game Pac-Man, ghost movement relies on a simple greedy 2D Euclidean ($L_2$) distance heuristic that ignores maze walls. Because of this, the ghosts' paths become predictable and often get stuck around obstacles. This paper explores how discrete-time Markov chains can be used to model Pac-Man's movement on a maze represented as a sparse graph $G = (V, E)$, where $V$ is the set of walkable tiles and $E$ is the set of connections between them, including the side wrap-around portal. Using a Godot~4 simulation with a real-time probability heatmap, we compare three ghost controllers: Classic Greedy Euclidean, $k$-step Markov Lookahead with Breadth-First Search (BFS), and Steady-State Markov Patrolling. The results show that $k$-step Markov Lookahead with a moderate horizon (such as $k = 5$) performs best, avoiding wall traps while cutting off intersections ahead of Pac-Man.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -45,82 +80,256 @@ Linear Algebra, Markov Chains, Pac-Man, \mbox{Pathfinding}
 \end{IEEEkeywords}
 
 \section{Introduction}
-\begin{itemize}
-  \item \textbf{Background \& Context:} Introduce Pac-Man as an established testbed for discrete-space pathfinding and game AI research~\cite{rohlfshagen2018}.
-  \item \textbf{Limitations of Classic Ghost AI:} Briefly describe how the original 1980 arcade game relies on deterministic, greedy 2D Euclidean ($L_2$) distance calculations, leading to predictable patterns and wall-induced local minima.
-  \item \textbf{Linear Algebra \& Stochastic Motivation:} Frame the shift from reactive chasing (targeting Pac-Man's current tile) to predictive interception (modeling Pac-Man's probable future positions via Markov chains).
-  \item \textbf{Research Objective:} State the paper's goal---modeling a Pac-Man maze as a sparse graph and stochastic transition matrix in Godot~4 to compare three ghost behaviors: Classic Greedy Euclidean, $k$-step Markov Lookahead, and Steady-State Markov Patrolling.
-\end{itemize}
+Pathfinding is the problem of determining an optimal route from a starting point $A$ to a destination $B$. Historically, pathfinding focused primarily on finding the shortest path in a static environment; however, modern applications have shifted toward computing shortest paths fast enough in real time, adapting to dynamically changing maps, and incorporating additional behavioral variables into pathfinding algorithms. Conceived by Edsger W. Dijkstra in 1956 and published in 1959, Dijkstra's algorithm~\cite{dijkstra1959} became one of the foundational shortest-path algorithms, running in $O(|V|^2)$ time where $|V|$ is the number of nodes in a graph. Its asymptotic bound was later improved by Fredman and Tarjan in 1984 to $O(|E| + |V|\log|V|)$ using Fibonacci heaps~\cite{fredman1984}, where $|E|$ is the number of edges. Today, pathfinding is widely applied across domains such as GPS and map navigation, robotics, computer networks, and video games.
+
+One of the most iconic video games of the 20th century, and a flagship franchise created by Namco, is Pac-Man, a game in which the player controls a yellow character navigating a maze to collect dots while avoiding four pursuing ghosts~\cite{rohlfshagen2018}. Although Pac-Man entered the market alongside other maze-pursuit titles, it became a cultural phenomenon thanks to its vibrant arcade visuals and well-established game design, notably giving each ghost a distinct pathfinding personality. The original 1980 arcade implementation relied on deterministic, greedy 2D Euclidean ($L_2$) distance calculations~\cite{pittman2009}, where the ghosts perform ``coordinated'' hunting by selecting target tiles derived from Pac-Man's or another ghost's current position. Because these heuristics are entirely deterministic and lack global obstacle awareness, players eventually learn to recognize and exploit their predictable patterns, undermining the challenge of the ghosts' pursuit.
+
+The purpose of this paper is to examine the classic mechanics behind the ghosts' ``AI'' and demonstrate how a modern, stochastic approach to pathfinding can yield more adaptive pursuit behavior. Specifically, we apply Discrete-Time Markov Chains to model Pac-Man's probabilistic movement and spatial uncertainty across the maze, enabling ghosts to anticipate likely future positions rather than reacting solely to the player's current tile. Using this framework, we implement two Markov-based controllers, $k$-step Markov Lookahead and Steady-State Markov Patrolling, alongside the traditional Classic Greedy Euclidean baseline in a Godot~4 simulation. Beyond introducing these probabilistic behaviors, we compare all three approaches to evaluate their trade-offs and identify the most effective strategy for a modern reimplementation of Pac-Man.
 
 \section{Theory}
 
-\subsection{Euclidean Vector Space \& Greedy Pathfinding}
-\begin{itemize}
-  \item Define tile coordinates in $\mathbb{R}^2$ and the Euclidean ($L_2$) norm/distance metric $\|\mathbf{p} - \mathbf{g}\|_2$~\cite{anton2013}.
-  \item Explain the classic ghost movement heuristic (selecting the valid non-reversing neighbor with minimum $L_2$ distance) and why it fails around concave walls (local minima)~\cite{millington2019,rohlfshagen2018}.
-\end{itemize}
+\subsection{Euclidean Vector Space and Greedy Pathfinding}
+On a tile-based grid, each position in the maze can be written as a 2D vector in $\mathbb{R}^2$. Let $\mathbf{p} = (p_x, p_y)^\top \in \mathbb{R}^2$ be the target tile (such as Pac-Man's current tile) and $\mathbf{g} = (g_x, g_y)^\top \in \mathbb{R}^2$ be a candidate tile for a ghost. The straight-line distance between them is given by the Euclidean ($L_2$) norm~\cite{anton2013}:
+\begin{equation}
+  d_2(\mathbf{p}, \mathbf{g}) = \|\mathbf{p} - \mathbf{g}\|_2 = \sqrt{(p_x - g_x)^2 + (p_y - g_y)^2}.
+  \label{eq:l2}
+\end{equation}
+Since the square root only increases as its input grows, comparing squared distances $\|\mathbf{p} - \mathbf{g}\|_2^2$ gives the exact same closest tile as~\eqref{eq:l2} without needing to compute a square root on every step.
 
-\subsection{Graph Representation \& Breadth-First Search (BFS)}
-\begin{itemize}
-  \item Formulate the playable maze as an unweighted, undirected sparse graph $G = (V, E)$, where $V$ is the set of walkable corridor states and $E$ captures cardinal adjacency plus wrap-around portal connections~\cite{anton2013,cormen2022}.
-  \item Introduce BFS as an $O(|V| + |E|)$ shortest-path solver to replace greedy $L_2$ routing when navigating obstacles~\cite{cormen2022}.
-\end{itemize}
+The classic 1980 Pac-Man ghost AI uses a simple greedy rule based on this distance~\cite{pittman2009,rohlfshagen2018}. At each tile, a ghost checks its adjacent walkable tiles, ignores the tile directly behind it so it does not turn around immediately (unless it has no other choice), and moves to the neighbor $\mathbf{u}$ with the smallest $\|\mathbf{p} - \mathbf{u}\|_2$. While this is very cheap to compute, straight-line distance does not account for walls. When a concave wall or the central ghost house sits between a ghost and Pac-Man, the ghost can get stuck in a local minimum, looping along the wall closest to $\mathbf{p}$ instead of taking a longer path around the obstacle~\cite{millington2019,rohlfshagen2018}.
 
-\subsection{Discrete-Time Markov Chains \& Transition Matrices}
-\begin{itemize}
-  \item Define the Markov property (memoryless state transitions) and the probability state vector $\mathbf{v}_k \in \mathbb{R}^{|V|}$~\cite{anton2013,norris1997}.
-  \item Define the column-stochastic transition matrix $P$ (columns sum to $1$), including uniform neighbor branching probabilities and a self-loop \code{stay\_prob} parameter ($\alpha$) to ensure aperiodicity~\cite{anton2013,norris1997}.
-  \item Present the $k$-step prediction equation: $\mathbf{v}_k = P^k \mathbf{v}_0$~\cite{anton2013}.
-\end{itemize}
+\subsection{Graph Representation and Breadth-First Search (BFS)}
+To avoid wall traps, the ghosts need to know how the corridors are actually connected. We model the playable maze as an unweighted, undirected graph $G = (V, E)$, where $V$ is the set of walkable corridor tiles and $E$ contains an edge $\{u, v\}$ whenever two tiles are directly adjacent or linked by the left--right wrap-around tunnel~\cite{cormen2022}. Because each tile connects to at most four cardinal neighbors ($\deg(u) \le 4$), the graph is sparse with $|E| = O(|V|)$. Storing $G$ as an adjacency list instead of a full $|V| \times |V|$ matrix therefore saves both memory and runtime~\cite{anton2013,cormen2022}.
 
-\subsection{Steady-State Vectors \& Power Iteration}
-\begin{itemize}
-  \item Connect long-term state convergence to the eigenvalue problem $P\mathbf{v}^* = \mathbf{v}^*$ for the dominant eigenvalue $\lambda_1 = 1$~\cite{anton2013,norris1997}.
-  \item Outline the Power Method for iteratively computing $\mathbf{v}^* = \lim_{k \to \infty} P^k \mathbf{v}_0$ without explicit matrix inversion or eigendecomposition~\cite{anton2013}.
-  \item Note that on an undirected graph, steady-state probability is proportional to vertex degree (degree centrality), explaining why mass concentrates at high-traffic intersections~\cite{norris1997}.
-\end{itemize}
+Since moving between any two connected tiles takes one step of equal cost, finding the shortest corridor route is an unweighted shortest-path problem. Breadth-First Search (BFS) solves this by exploring tiles layer by layer with a FIFO queue, visiting each reachable vertex and edge at most once in $O(|V| + |E|)$ time~\cite{cormen2022}. By keeping track of each tile's parent during the search and backtracking from the goal to the ghost's current tile, BFS finds the exact next move around walls and naturally takes the side portal whenever it is shorter.
+
+\subsection{Discrete-Time Markov Chains and Transition Matrices}
+BFS prevents ghosts from getting stuck on walls, but aiming at Pac-Man's current tile is still purely reactive. To guess where Pac-Man is likely to be a few steps later, we model Pac-Man's movement as a discrete-time Markov chain $\{X_t\}_{t \ge 0}$ on the walkable tiles $V$. A process has the Markov property when the next state depends only on the current state, not on earlier moves~\cite{norris1997}:
+\begin{equation}
+  \begin{aligned}
+    \Pr(X_{t+1} = i \mid X_t = j, X_{t-1}, \dots, X_0) & \\
+    = \Pr(X_{t+1} = i \mid X_t = j)&.
+  \end{aligned}
+  \label{eq:markov_prop}
+\end{equation}
+Let $\mathbf{v}_k \in \mathbb{R}^{|V|}$ be the probability state vector after $k$ steps, where entry $(\mathbf{v}_k)_i = \Pr(X_k = i) \ge 0$ and all entries sum to $1$~\cite{anton2013,norris1997}.
+
+The single-step movement probabilities are stored in a column-stochastic transition matrix $P \in \mathbb{R}^{|V| \times |V|}$, where $P_{ij} = \Pr(X_{t+1} = i \mid X_t = j)$ is the chance of moving from tile $j$ to tile $i$ and each column sums to $1$~\cite{anton2013}. Assuming Pac-Man either pauses briefly or moves uniformly into any neighboring corridor, we define
+\begin{equation}
+  P_{ij} =
+  \begin{cases}
+    \alpha, & \text{if } i = j \text{ and } \deg(j) > 0, \\
+    \dfrac{1 - \alpha}{\deg(j)}, & \text{if } \{i, j\} \in E, \\
+    0, & \text{otherwise,}
+  \end{cases}
+  \label{eq:transition}
+\end{equation}
+with $P_{jj} = 1$ if a tile has no neighbors ($\deg(j) = 0$). Here $\alpha \in (0, 1)$ is a small stay probability (\code{stay\_prob}) added on the diagonal. Without this self-loop, probabilities on a grid would bounce back and forth between even and odd tiles on alternating steps; adding $\alpha > 0$ makes the chain aperiodic~\cite{norris1997}. Together with the maze being fully connected (irreducible), $P$ becomes a regular stochastic matrix~\cite{anton2013}. Starting from $\mathbf{v}_0$ (which has $1$ at Pac-Man's current tile and $0$ everywhere else), the distribution $k$ steps ahead is found by multiplying by $P$ repeatedly~\cite{anton2013}:
+\begin{equation}
+  \mathbf{v}_k = P \mathbf{v}_{k-1} = P^k \mathbf{v}_0.
+  \label{eq:kstep}
+\end{equation}
+
+\subsection{Steady-State Vectors and Power Iteration}
+If $k$ becomes very large, Pac-Man's starting tile stops mattering and $\mathbf{v}_k$ settles into a fixed steady-state vector $\mathbf{v}^*$ shaped only by the layout of the maze. Because $P$ is a regular column-stochastic matrix, its largest eigenvalue is $\lambda_1 = 1$ (with $|\lambda_r| < 1$ for all other eigenvalues), and $\mathbf{v}^*$ is the matching eigenvector~\cite{anton2013,norris1997}:
+\begin{equation}
+  P \mathbf{v}^* = \mathbf{v}^*, \qquad \sum_{i=1}^{|V|} v_i^* = 1.
+  \label{eq:steady}
+\end{equation}
+
+Solving $(P - I)\mathbf{v}^* = \mathbf{0}$ directly with Gaussian elimination or full eigendecomposition takes $O(|V|^3)$ time. Instead, the Power Method approximates $\mathbf{v}^*$ by starting from any initial probability vector $\mathbf{v}_0$ and repeatedly multiplying by $P$~\cite{anton2013}:
+\begin{equation}
+  \mathbf{v}^* = \lim_{k \to \infty} P^k \mathbf{v}_0.
+  \label{eq:power_iter}
+\end{equation}
+Because every column of $P$ sums to $1$, each multiplication keeps the total probability equal to $1$ automatically, without needing matrix inversion or manual renormalization.
+
+For this uniform random walk on an undirected graph, the steady-state probability satisfies detailed balance ($P_{ij} v_j^* = P_{ji} v_i^*$) and turns out to be directly proportional to each tile's degree~\cite{norris1997}:
+\begin{equation}
+  v_i^* = \frac{\deg(i)}{\sum_{j \in V} \deg(j)} = \frac{\deg(i)}{2|E|}.
+  \label{eq:degree_centrality}
+\end{equation}
+In other words, steady-state probability matches degree centrality: over the long run, probability mass gathers at 3-way and 4-way intersections rather than straight hallways, pointing out the busiest chokepoints in the maze.
 
 \section{Methodology and Implementation}
 
 \subsection{Simulation Architecture (Godot 4)}
+The simulation is built in Godot~4 with a modular scene tree managed by a root \code{Main} node (\code{Node2D}). Under \code{Main}, \code{Maze} (\code{TileMapLayer}) stores the tilemap, graph, and Markov/BFS logic; \code{HeatmapOverlay} (\code{Node2D}) draws the live probability heatmap; and \code{Entities} contains one player-controlled \code{PacMan} and five \code{Ghost} instances. Rather than recalculating Markov probabilities on every frame, updates are driven by Godot signals. \code{PacMan} moves smoothly between tile centers at $100.0$~px/s with buffered directional input (\code{queued\_dir}) and emits \code{tile\_entered(tile)} whenever it reaches a new corridor tile or wraps through a side tunnel. \code{Main} handles this signal in \code{\_on\_pacman\_tile\_entered()} (Listing~\ref{lst:signal}), computes the $k$-step forecast (with default \code{lookahead\_k} $= 5$), updates \code{HeatmapOverlay}, and sends each ghost its new \code{target\_goal}.
+
+\begin{lstlisting}[caption={Event-driven update and ghost target dispatch in \code{main.gd}.},label={lst:signal},float=t]
+func _on_pacman_tile_entered(pac_tile: Vector2i) -> void:
+  var v_k := maze.predict_k_steps(pac_tile, lookahead_k)
+  heatmap.update_probs(v_k)
+
+  var markov_target := maze.get_max_prob_tile(v_k)
+  var steady_target := maze.get_max_prob_tile(
+    maze.steady_state
+  )
+
+  for ghost: Ghost in ghosts:
+    match ghost.ai_mode:
+      Ghost.AIMode.CLASSIC_EUCLIDEAN:
+        ghost.target_goal = pac_tile
+      Ghost.AIMode.MARKOV_K_STEP:
+        ghost.target_goal = markov_target
+      Ghost.AIMode.MARKOV_STEADY_STATE:
+        ghost.target_goal = steady_target
+\end{lstlisting}
+
+At startup, \code{Maze.build\_graph()} builds the graph $G = (V, E)$ directly from the \code{TileMapLayer}. The map is drawn with $8 \times 8$ pixel wall tiles scaled $2\times$, where each walkable corridor is $2 \times 2$ empty cells wide. Starting from a seed coordinate \code{start\_anchor} (set to \code{Vector2i(-1, -1)} right above the ghost box), the function runs a BFS flood-fill inside \code{get\_used\_rect()}. A tile \code{top\_left} is added to $V$ only if \code{\_is\_2x2\_empty(top\_left)} confirms that all four $8 \times 8$ cells are empty (\code{get\_cell\_source\_id(...) == -1}). Because walls enclose both the hollow decorative wall blocks and the sealed ghost house, the flood-fill skips both regions automatically. Each tile's center position is then computed by \code{get\_state\_center\_local()}.
+
+The left and right side tunnels (\code{portal\_left} $= (-15, 4)$ and \code{portal\_right} $= (13, 4)$) are connected by adding an explicit edge ($\code{portal\_left} \leftrightarrow \code{portal\_right}$) to \code{neighbors}. Putting the portal directly into the graph ensures that entity warping, BFS shortest paths, and Markov probability diffusion all pass smoothly across the screen boundary.
+
+\subsection{Sparse Matrix Computation and Heatmap Visualization}
+Building a full $|V| \times |V|$ matrix for $P$ would store mostly zeros and cost $O(|V|^2)$ per update. Instead, \code{Maze} stores the transitions in an adjacency dictionary (\code{neighbors}) mapping each walkable \code{Vector2i} tile to its list of adjacent tiles. In \code{step\_markov(v\_curr, stay\_prob)}, only tiles with positive probability ($p > 0$) are processed: each tile keeps $p \cdot \alpha$ (default \code{stay\_prob} $= 0.05$) and splits $p (1 - \alpha) / \deg(u)$ evenly across its neighbors in \code{neighbors[u]}. This reduces every Markov step from $O(|V|^2)$ to $O(|V| + |E|)$, as shown in Listing~\ref{lst:markov}.
+
+\begin{lstlisting}[caption={Sparse Markov transition step and $k$-step prediction in \code{maze.gd}.},label={lst:markov},float=t]
+func step_markov(
+  v_curr: Dictionary, stay_prob: float = 0.05
+) -> Dictionary:
+  var v_next: Dictionary = {}
+  for tile in neighbors:
+    v_next[tile] = 0.0
+
+  for tile in v_curr:
+    var prob: float = v_curr[tile]
+    if prob <= 0.0:
+      continue
+    var adj: Array = neighbors[tile]
+    if adj.is_empty():
+      v_next[tile] += prob
+      continue
+
+    v_next[tile] += prob * stay_prob
+    var move_prob := (1.0 - stay_prob) / float(adj.size())
+    for n in adj:
+      v_next[n] += prob * move_prob
+  return v_next
+
+func predict_k_steps(
+  start_tile: Vector2i, k: int, stay_prob: float = 0.05
+) -> Dictionary:
+  var v: Dictionary = {}
+  for tile in neighbors:
+    v[tile] = 0.0
+  if not v.has(start_tile):
+    return v
+  v[start_tile] = 1.0
+  for i in range(k):
+    v = step_markov(v, stay_prob)
+  return v
+\end{lstlisting}
+
+The two predictors run at different times depending on how they are used:
 \begin{itemize}
-  \item Outline the modular scene hierarchy (\code{Main}, \code{Maze}, \code{HeatmapOverlay}, \code{PacMan}, and \code{Ghost} instances) and event-driven updates via Godot signals (\code{tile\_entered}).
-  \item Detail the maze-to-graph pipeline: mapping an $8 \times 8$ pixel \code{TileMapLayer} into $2 \times 2$ logical walkable corridor states via a bounding-box-clamped flood-fill from \code{start\_anchor} (excluding hollow wall interiors and the sealed ghost house).
-  \item Explain how the left and right side tunnels are connected as an explicit graph edge ($\code{portal\_left} \leftrightarrow \code{portal\_right}$) so both entity warping and Markov probability mass flow seamlessly across the boundary.
+  \item \code{predict\_k\_steps(start\_tile, k)} runs on every \code{tile\_entered} signal. It puts $1.0$ on Pac-Man's current tile and applies \code{step\_markov()} $k$ times in $O(k(|V| + |E|))$ time, which is fast enough for real-time gameplay.
+  \item \code{compute\_steady\_state(iterations)} runs once at startup in \code{Maze.\_ready()}. It initializes every tile to $1/|V|$, runs $100$ iterations of \code{step\_markov()} using the power method, and saves the result in \code{steady\_state}.
 \end{itemize}
 
-\subsection{Sparse Matrix Computation \& Heatmap Visualization}
+To show how the probability spreads in real time, \code{HeatmapOverlay} receives each new $\mathbf{v}_k$ through \code{update\_probs()} and calls \code{queue\_redraw()}. Inside \code{\_draw()}, it finds the highest tile probability $\max(\mathbf{v}_k)$, skips very small values ($p_i \le 10^{-4}$), and normalizes each tile to
+\begin{equation}
+  t_i = \mathrm{clamp}\!\left(\frac{p_i}{\max(\mathbf{v}_k)},\, 0,\, 1\right).
+  \label{eq:heatmap_norm}
+\end{equation}
+Each tile is then drawn as a semi-transparent square whose color blends (\code{lerp}) from cool blue (\code{low\_color}, $\mathrm{RGBA}=(0.1, 0.4, 1.0, 0.15)$) to bright red-orange (\code{high\_color}, $\mathrm{RGBA}=(1.0, 0.15, 0.0, 0.75)$). Dividing by $\max(\mathbf{v}_k)$ keeps the hotspots easy to see even when probabilities spread thinly at larger $k$, as shown in Fig.~\ref{fig:heatmaps}. Note also in Fig.~\ref{fig:k100} that no probability tiles appear inside the hollow wall blocks or inside the sealed ghost house, confirming that the $2 \times 2$ flood-fill excludes both non-walkable regions.
+
+\begin{figure*}[t]
+  \centering
+  \subfloat[$k = 2$ (tightly localized)]{%
+    \includegraphics[height=1.95in]{assets/lookup2.png}%
+    \label{fig:k2}%
+  }\hfill
+  \subfloat[$k = 5$ (spreading into junctions)]{%
+    \includegraphics[height=1.95in]{assets/lookup5.png}%
+    \label{fig:k5}%
+  }\hfill
+  \subfloat[$k = 100$ (near steady state $\mathbf{v}^*$)]{%
+    \includegraphics[height=1.95in]{assets/lookup100.png}%
+    \label{fig:k100}%
+  }
+  \caption{Real-time \code{HeatmapOverlay} rendering of $\mathbf{v}_k = P^k \mathbf{v}_0$ across increasing lookahead horizons ($\alpha = 0.05$). Red-orange marks the highest relative probabilities and cool blue marks lower-probability fringes.}
+  \label{fig:heatmaps}
+\end{figure*}
+
+\subsection{Ghost AI Modes and Movement Constraints}
+Each ghost moves at $85.0$~px/s and picks its next tile in \code{Ghost.\_pick\_next\_tile()} based on one of three \code{AIMode} settings:
 \begin{itemize}
-  \item Justify using an adjacency dictionary (\code{neighbors}) instead of a dense $|V| \times |V|$ array to reduce each Markov step from $O(|V|^2)$ to $O(|V| + |E|)$.
-  \item Explain how \code{predict\_k\_steps()} runs dynamically on each Pac-Man tile transition while \code{compute\_steady\_state()} is precomputed via power iteration at startup.
-  \item Describe the \code{HeatmapOverlay} normalization ($p_i / \max(\mathbf{v}_k)$) and color gradient used to visualize probability diffusion in real time (place simulation screenshots here).
+  \item \code{CLASSIC\_EUCLIDEAN}: Targets Pac-Man's current tile (\code{pac\_tile}). It skips the reverse tile (\code{current\_tile - current\_dir}) when other free neighbors exist and greedily picks the neighbor with the smallest squared distance (\code{distance\_squared\_to}).
+  \item \code{MARKOV\_K\_STEP}: Targets the tile with the highest predicted probability after $k$ steps,
+  \begin{equation}
+    g^* = \arg\max_{i \in V} (\mathbf{v}_k)_i,
+    \label{eq:argmax_k}
+  \end{equation}
+  found with \code{get\_max\_prob\_tile()}, and follows the shortest path returned by \code{get\_next\_step\_bfs()}.
+  \item \code{MARKOV\_STEADY\_STATE}: Uses BFS with the precomputed \code{steady\_state} vector $\mathbf{v}^*$. Ghosts can either camp the single highest-probability hub (\code{get\_max\_prob\_tile(steady\_state)}, sent from \code{Main}) or patrol the map by sampling a new destination weighted by $\mathbf{v}^*$ via \code{sample\_prob\_tile(steady\_state)} whenever they reach their current \code{target\_goal}.
 \end{itemize}
 
-\subsection{Ghost AI Modes \& Movement Constraints}
-\begin{itemize}
-  \item Detail the three implemented ghost controllers:
-  \begin{itemize}
-    \item \code{CLASSIC\_EUCLIDEAN}: Greedy $L_2$ step toward Pac-Man's current tile.
-    \item \code{MARKOV\_K\_STEP}: BFS shortest path toward $\arg\max_i (\mathbf{v}_k)_i$.
-    \item \code{MARKOV\_STEADY\_STATE}: BFS routing to the static maximum-probability hub (camper baseline) vs.\ weighted probabilistic sampling across $\mathbf{v}^*$ (hub patrolling).
-  \end{itemize}
-  \item Briefly note practical simulation mechanics: L-shaped two-stage exit alignment out of the ghost box and tile-reservation checks (\code{current\_tile} / \code{next\_tile}) to prevent inter-ghost collisions.
-\end{itemize}
+\begin{table*}[t]
+  \centering
+  \caption{Comparison of the Three Implemented Ghost AI Pathfinding Controllers}
+  \label{tab:ai_comparison}
+  \renewcommand{\arraystretch}{1.15}
+  \begin{tabularx}{\textwidth}{@{}lLLLL@{}}
+    \toprule
+    \textbf{AI Mode} & \textbf{Target Selection Logic} & \textbf{Wall \& Portal Awareness} & \textbf{Per-Update Complexity} & \textbf{Observed Strengths \& Weaknesses} \\
+    \midrule
+    \code{CLASSIC\_EUCLIDEAN} &
+      Pac-Man's current tile; greedy minimum $L_2$ non-reversing neighbor &
+      None (straight-line distance only; ignores walls and portals) &
+      $O(1)$ per ghost step &
+      Very fast and close to the 1980 arcade game; easily gets stuck on concave walls (e.g., circling above the ghost box). \\
+    \addlinespace[4pt]
+    \code{MARKOV\_K\_STEP} &
+      Highest-probability tile $\arg\max_i (\mathbf{v}_k)_i$ from $\mathbf{v}_k = P^k \mathbf{v}_0$ &
+      Full maze and portal awareness via BFS &
+      $O(k(|V|+|E|))$ per Pac-Man move; $O(|V|+|E|)$ BFS per ghost step &
+      Cuts off upcoming intersections and uses portals without stalling on walls; depends on choosing a good horizon $k$. \\
+    \addlinespace[4pt]
+    \code{MARKOV\_STEADY\_STATE} &
+      Static hub $\arg\max_i v_i^*$ (camper) or weighted sampling $i \sim \mathbf{v}^*$ (patrol) &
+      Full maze and portal awareness via BFS &
+      Precomputed at startup ($100$ power iterations); $O(|V|+|E|)$ BFS per ghost step &
+      Guards high-degree chokepoints with no per-step Markov cost; completely ignores where Pac-Man actually is. \\
+    \bottomrule
+  \end{tabularx}
+\end{table*}
 
-\subsection{Experimental Observations \& Comparison}
+A few extra rules handle practical movement details in the simulation:
+\begin{enumerate}
+  \item \emph{L-shaped ghost-box exit:} The five ghosts start inside the sealed ghost box with staggered \code{release\_delay} timers ($0.0$~s to $6.0$~s in $1.5$~s steps). After waiting, each ghost slides horizontally to line up with \code{exit\_tile} above the gate, waits if \code{exit\_tile} is occupied, and then moves straight up out of the box before entering normal grid movement.
+  \item \emph{Tile reservation:} Before choosing a move, \code{\_is\_tile\_occupied(tile)} checks every other active ghost's \code{current\_tile} and \code{next\_tile} so two ghosts do not overlap. If a BFS step is blocked by another ghost, the ghost takes the closest free neighbor toward \code{target\_goal}, or waits on \code{current\_tile} if temporarily boxed in.
+  \item \emph{Portal warping:} When the chosen next tile has $\|\code{best\_tile} - \code{current\_tile}\|_2^2 > 1$, the ghost detects a portal jump and snaps directly to the opposite tunnel exit instead of sliding across the screen.
+\end{enumerate}
+
+\begin{figure*}[t]
+  \centering
+  \subfloat[\code{CLASSIC\_EUCLIDEAN} stalling behind a T-wall]{%
+    \includegraphics[height=1.95in]{assets/euclidean_behavior.png}%
+    \label{fig:beh_euclid}%
+  }\hspace{10mm}
+  \subfloat[\code{MARKOV\_K\_STEP} ($k = 5$) cutting off the peak junction]{%
+    \includegraphics[height=1.95in]{assets/markovkstep_behavior.png}%
+    \label{fig:beh_markov}%
+  }
+  \caption{Qualitative behavior comparison in the Godot~4 simulation: (a) greedy $L_2$ ghosts clustering on the far side of a wall barrier below Pac-Man, versus (b) $k$-step Markov ghosts using BFS to converge on the high-probability intersection ahead of Pac-Man.}
+  \label{fig:behavior}
+\end{figure*}
+
+\subsection{Experimental Observations and Comparison}
+Testing the three controllers in Godot~4 shows clear differences in how each AI behaves, summarized in Table~\ref{tab:ai_comparison} and illustrated in Fig.~\ref{fig:behavior}. Under \code{CLASSIC\_EUCLIDEAN}, ghosts chase Pac-Man directly along open corridors, but they often get stuck behind concave walls. For example, in Fig.~\ref{fig:beh_euclid}, several classic ghosts stall on the opposite side of the T-shaped wall barrier (and similarly above the ghost house) because walking around the obstacle requires temporarily increasing straight-line $L_2$ distance.
+
+With \code{MARKOV\_K\_STEP}, ghosts navigate around walls cleanly using BFS and aim ahead of Pac-Man instead of behind. As seen in Fig.~\ref{fig:beh_markov}, probability mass builds a bright red peak at the upcoming junction next to Pac-Man, pulling the nearby ghosts directly into that intersection to cut off the corridor while the remaining ghosts route around lower walls via BFS. When Pac-Man approaches a side tunnel, probability mass also wraps through the portal edge so ghosts can intercept from the opposite side. By comparison, \code{MARKOV\_STEADY\_STATE} focuses purely on map structure: the static argmax mode camps the central high-degree intersections regardless of Pac-Man's location, while weighted sampling produces patrols around major junctions. This makes central corridors risky, but steady-state ghosts cannot chase down a player who stays along low-degree outer corridors.
+
+Testing different parameter values also matches the Markov chain behavior described in Section~II:
 \begin{itemize}
-  \item Compare qualitative behaviors observed in testing (e.g., Classic Euclidean getting stuck circling above the ghost box, $k$-step cutting off intersections and anticipating portal warps, Steady-State camping high-degree chokepoints).
-  \item Discuss parameter sensitivity: effect of lookahead horizon $k$ (too small mimics reactive chasing; too large collapses toward $\mathbf{v}^*$) and \code{stay\_prob}.
-  \item Include a summary comparison table of the three AI models (target selection logic, wall awareness, computational complexity, and observed strengths/weaknesses).
+  \item \emph{Lookahead horizon $k$:} If $k$ is too small (Fig.~\ref{fig:k2}, $k = 2$), most probability mass stays right on Pac-Man's current tile, making \code{MARKOV\_K\_STEP} act like regular reactive BFS chasing. If $k$ is too large (Fig.~\ref{fig:k100}, $k = 100$), $\mathbf{v}_k = P^k \mathbf{v}_0$ spreads across the whole maze toward $\mathbf{v}^*$ and loses track of Pac-Man's actual location, turning into steady-state hub camping. Moderate values around $k = 5$ (Fig.~\ref{fig:k5}) push probability into nearby junctions while staying centered near the player.
+  \item \emph{Stay probability \code{stay\_prob} ($\alpha$):} Raising $\alpha$ holds more probability mass at Pac-Man's starting tile, slowing down how fast the heatmap spreads for a given $k$ and requiring more iterations to reach steady state. Keeping $\alpha$ small (such as $\alpha = 0.05$) lets probabilities mix quickly while still preventing even--odd oscillation on grid cycles.
 \end{itemize}
 
 \section{Conclusion}
-\begin{itemize}
-  \item \textbf{Summary of Findings:} Recap how finite-horizon $k$-step Markov prediction paired with BFS outperforms both naive greedy $L_2$ chasing (which traps on walls) and infinite-horizon steady-state targeting (which loses track of the player's location).
-  \item \textbf{Theoretical Takeaway:} Highlight how core linear algebra tools---sparse stochastic matrices, matrix-vector powers, and dominant eigenvectors---directly govern real-time agent behavior.
-  \item \textbf{Limitations:} Mention simplifying assumptions in the current model (e.g., uniform random walk ignores Pac-Man's heading momentum and pellet-seeking intent; ghosts target independently without cooperative flanking).
-  \item \textbf{Future Work:} Suggest extensions such as direction-biased transition matrices (higher weight along Pac-Man's current velocity vector), absorbing Markov chains to compute expected time-to-capture, or multi-ghost target partitioning.
-\end{itemize}
+Using discrete-time Markov chains together with BFS gives noticeably stronger ghost pathfinding than both classic greedy $L_2$ chasing and steady-state patrolling. In our Godot~4 simulation, finite-horizon $k$-step Markov Lookahead avoids the wall traps that stall Euclidean ghosts while still tracking Pac-Man's live movement, unlike steady-state targeting which only watches high-degree intersections. At the same time, this project shows how basic linear algebra tools, specifically sparse stochastic matrices, matrix-vector powers $\mathbf{v}_k = P^k \mathbf{v}_0$, and dominant eigenvectors $\mathbf{v}^*$ for $\lambda_1 = 1$, directly shape real-time game AI while staying fast enough to run in $O(|V| + |E|)$ time per step.
+
+The current implementation still makes a few simplifying assumptions. Because $P$ models a uniform random walk, it ignores Pac-Man's current direction and pellet-seeking behavior; likewise, even though tile reservation stops ghosts from overlapping, multiple \code{MARKOV\_K\_STEP} ghosts still aim at the same peak $\arg\max_i (\mathbf{v}_k)_i$ independently. Future improvements could weight transitions higher along Pac-Man's current velocity vector, use absorbing Markov chains to estimate expected time-to-capture, or split ghosts across different high-probability targets so they can flank the player together.
 
 \section*{GitHub Page}
 \begin{center}
@@ -137,24 +346,8 @@ I would like to formally thank those who helped me finish this paper. A special 
   \item PIXEL (HMIF'25).
 \end{enumerate}
 
-\begin{thebibliography}{5}
-
-\bibitem{anton2013}
-H.~Anton and C.~Rorres, \emph{Elementary Linear Algebra: Applications Version}, 11th~ed.\hskip 1em plus 0.5em minus 0.4em\relax Hoboken, NJ: John Wiley \& Sons, 2013, ch.~3, ch.~5, and ch.~9--10.
-
-\bibitem{norris1997}
-J.~R.~Norris, \emph{Markov Chains}.\hskip 1em plus 0.5em minus 0.4em\relax Cambridge, U.K.: Cambridge Univ.\ Press, 1997, ch.~1.
-
-\bibitem{cormen2022}
-T.~H.~Cormen, C.~E.~Leiserson, R.~L.~Rivest, and C.~Stein, \emph{Introduction to Algorithms}, 4th~ed.\hskip 1em plus 0.5em minus 0.4em\relax Cambridge, MA: MIT Press, 2022, ch.~20.
-
-\bibitem{millington2019}
-I.~Millington, \emph{AI for Games}, 3rd~ed.\hskip 1em plus 0.5em minus 0.4em\relax Boca Raton, FL: CRC Press, 2019.
-
-\bibitem{rohlfshagen2018}
-P.~Rohlfshagen, J.~Liu, D.~Perez-Liebana, and S.~M.~Lucas, ``Pac-Man conquers academia: Two decades of research using a classic arcade game,'' \emph{IEEE Trans.\ Games}, vol.~10, no.~3, pp.~233--256, Sept.~2018.
-
-\end{thebibliography}
+\bibliographystyle{IEEEtran}
+\bibliography{references}
 
 \section*{Pernyataan}
 Dengan ini saya menyatakan bahwa makalah yang saya tulis ini adalah tulisan saya sendiri, bukan saduran, atau terjemahan dari makalah orang lain, dan bukan plagiasi.
@@ -162,11 +355,8 @@ Dengan ini saya menyatakan bahwa makalah yang saya tulis ini adalah tulisan saya
 \vspace{1em}
 \begin{center}
 Bandung, 20 Desember 2026\\[0.75em]
-\IfFileExists{media/image1.png}{%
-  \includegraphics[width=1.91in,height=1.07in,keepaspectratio]{media/image1.png}%
-}{%
-  \textcolor{gray}{\fbox{\parbox[c][1.07in][c]{1.91in}{\centering\footnotesize\textit{Signature placeholder}\\\code{media/image1.png}}}}%
-}\\[0.5em]
+  \includegraphics[width=1.91in,height=1.07in,keepaspectratio]{assets/ttd rifqi.jpg}%
+\\[0.5em]
 Rifqi Irfan Indrawan 13525061
 \end{center}
 
