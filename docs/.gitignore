@@ -1,5 +1,4 @@
 # Ignore everything in docs/ except .tex, .pdf, and .gitignore
-*
 !.gitignore
 !*.tex
 !*.pdf
